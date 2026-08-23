@@ -52,6 +52,7 @@ public sealed record NewCalendarEvent(
 public interface ICalendarEventWriter
 {
     Task CreateAsync(NewCalendarEvent calendarEvent, CancellationToken cancellationToken = default);
+    Task<int> ImportAsync(string calendarId, string payload, CancellationToken cancellationToken = default);
     Task UpdateAsync(UpdatedCalendarEvent calendarEvent, CancellationToken cancellationToken = default);
     Task DeleteAsync(DeletedCalendarEvent calendarEvent, CancellationToken cancellationToken = default);
 }

@@ -19,6 +19,9 @@ const syncNowButton = document.querySelector('#header-sync');
 const syncState = document.querySelector('#sync-state');
 const syncDetail = document.querySelector('#sync-detail');
 const createEventButton = document.querySelector('#create-event');
+const importEventsButton = document.querySelector('#import-events');
+const importDialog = document.querySelector('#import-dialog');
+const importForm = document.querySelector('#import-form');
 const calendarFilterButton = document.querySelector('#calendar-filter');
 const calendarsDialog = document.querySelector('#calendars-dialog');
 const calendarVisibilityList = document.querySelector('#calendar-visibility-list');
@@ -513,6 +516,48 @@ const openEventDialog = (existingEvent = null) => {
   }
   eventDialog.showModal();
 };
+const calendarOptions = () => connectedAccounts.flatMap(account => account.calendars)
+  .map(calendar => `<option value="${escapeHtml(calendar.id)}">${escapeHtml(calendar.displayName)}</option>`).join('');
+
+importEventsButton.addEventListener('click', () => {
+  if (!connectedAccounts.length) {
+    openCredentialDialog();
+    return;
+  }
+  importForm.reset();
+  importForm.elements.destinationCalendarId.innerHTML = calendarOptions();
+  const status = importForm.querySelector('.form-status');
+  status.textContent = '';
+  status.classList.remove('error');
+  importDialog.showModal();
+});
+importDialog.querySelector('.dialog-close').addEventListener('click', () => importDialog.close());
+importForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = importForm.querySelector('[type="submit"]');
+  const status = importForm.querySelector('.form-status');
+  submit.disabled = true;
+  submit.textContent = 'Importing…';
+  status.textContent = 'Adding events to iCloud…';
+  status.classList.remove('error');
+  try {
+    const data = new FormData(importForm);
+    data.set('calendarId', data.get('destinationCalendarId'));
+    data.delete('destinationCalendarId');
+    const response = await fetch('/api/events/import', { method: 'POST', body: data });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error ?? Object.values(result.errors ?? {}).flat()[0] ?? 'Could not import the events.');
+    status.textContent = `Imported ${result.imported} event${result.imported === 1 ? '' : 's'} into iCloud.`;
+    await loadAgenda(true);
+    setTimeout(() => importDialog.close(), 1000);
+  } catch (error) {
+    status.textContent = error.message;
+    status.classList.add('error');
+  } finally {
+    submit.disabled = false;
+    submit.textContent = 'Import events';
+  }
+});
 createEventButton.addEventListener('click', () => openEventDialog());
 eventsHost.addEventListener('click', event => {
   const eventButton = event.target.closest('[data-event-index]');

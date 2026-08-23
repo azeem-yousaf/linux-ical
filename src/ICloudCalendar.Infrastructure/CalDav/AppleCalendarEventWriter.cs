@@ -17,6 +17,31 @@ public sealed class AppleCalendarEventWriter(
     ICredentialVault credentials,
     IAccountSynchronizer synchronizer) : ICalendarEventWriter
 {
+    public async Task<int> ImportAsync(string calendarId, string payload, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(calendarId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(payload);
+        var resources = ImportedCalendarPayload.Split(payload);
+        var (calendar, account, password) = await ResolveDestinationAsync(calendarId, cancellationToken);
+
+        using var client = CreateClient(account.UserName, password);
+        foreach (var resource in resources)
+        {
+            var target = new Uri(calendar.RemoteUri, $"{Guid.NewGuid():N}.ics");
+            using var request = new HttpRequestMessage(HttpMethod.Put, target)
+            {
+                Content = new StringContent(resource, Encoding.UTF8, "text/calendar")
+            };
+            request.Headers.TryAddWithoutValidation("If-None-Match", "*");
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (response.StatusCode is not HttpStatusCode.Created and not HttpStatusCode.NoContent and not HttpStatusCode.OK)
+                throw new HttpRequestException("iCloud did not accept an imported event.", null, response.StatusCode);
+        }
+
+        await synchronizer.SyncAsync(account.Id, cancellationToken);
+        return resources.Count;
+    }
+
     public async Task CreateAsync(NewCalendarEvent calendarEvent, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(calendarEvent);
@@ -140,6 +165,20 @@ public sealed class AppleCalendarEventWriter(
         return client;
     }
 
+    private async Task<(CalendarSubscription Calendar, CalendarAccount Account, string Password)> ResolveDestinationAsync(
+        string calendarId,
+        CancellationToken cancellationToken)
+    {
+        var calendar = (await accounts.GetAllCalendarsAsync(cancellationToken))
+            .SingleOrDefault(item => StringComparer.Ordinal.Equals(item.Id, calendarId) && item.IsEnabled)
+            ?? throw new KeyNotFoundException("The selected calendar does not exist.");
+        var account = await accounts.GetAccountAsync(calendar.AccountId, cancellationToken)
+            ?? throw new KeyNotFoundException("The calendar account does not exist.");
+        var password = await credentials.RetrieveAsync(account.Id, cancellationToken);
+        if (string.IsNullOrEmpty(password)) throw new InvalidOperationException("The iCloud credential is unavailable.");
+        return (calendar, account, password);
+    }
+
     private static string BuildCalendar(string uid, NewCalendarEvent value)
     {
         static string Escape(string text) => text.Replace("\\", "\\\\").Replace("\r\n", "\\n").Replace("\n", "\\n").Replace(",", "\\,").Replace(";", "\\;");
@@ -152,6 +191,28 @@ public sealed class AppleCalendarEventWriter(
         if (!string.IsNullOrWhiteSpace(value.Description)) optional.Append("DESCRIPTION:").Append(Escape(value.Description.Trim())).Append("\r\n");
         return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Linux iCloud Calendar//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\n" +
             $"UID:{uid}\r\nDTSTAMP:{Utc(DateTimeOffset.UtcNow)}\r\n{start}\r\n{end}\r\nSUMMARY:{Escape(value.Title.Trim())}\r\n" + optional + "END:VEVENT\r\nEND:VCALENDAR\r\n";
+    }
+}
+
+public static class ImportedCalendarPayload
+{
+    public static IReadOnlyList<string> Split(string payload)
+    {
+        Ical.Net.Calendar source;
+        try { source = Ical.Net.Calendar.Load(payload) ?? throw new FormatException(); }
+        catch (Exception exception) when (exception is not FormatException) { throw new FormatException("The selected file is not valid iCalendar data.", exception); }
+        if (source.Events.Count == 0) throw new FormatException("The selected file does not contain any events.");
+        if (source.Events.Any(item => string.IsNullOrWhiteSpace(item.Uid)))
+            throw new FormatException("Every imported event must have a UID.");
+
+        return source.Events.GroupBy(item => item.Uid, StringComparer.Ordinal).Select(group =>
+        {
+            var calendar = new Ical.Net.Calendar { Version = "2.0", ProductId = "-//Linux iCloud Calendar//EN" };
+            foreach (var timeZone in source.TimeZones) calendar.AddTimeZone(timeZone);
+            foreach (var calendarEvent in group) calendar.Events.Add(calendarEvent);
+            return new CalendarSerializer(calendar).SerializeToString()
+                ?? throw new FormatException("An imported event could not be serialized.");
+        }).ToArray();
     }
 }
 

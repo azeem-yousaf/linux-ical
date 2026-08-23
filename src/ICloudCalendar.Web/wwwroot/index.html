@@ -40,6 +40,7 @@
           </nav>
           <nav class="agenda-tools" aria-label="Calendar actions">
             <button id="calendar-filter" type="button" aria-label="Choose visible calendars">Calendars</button>
+            <button id="import-events" type="button" aria-label="Import events from an ICS file">Import .ics</button>
             <button class="create-event" id="create-event" type="button" aria-label="Add event">＋ Add event</button>
           </nav>
         </div>
@@ -82,6 +83,18 @@
       <p class="form-status" id="calendar-visibility-status" role="status"></p>
     </section>
   </dialog>
+  <dialog id="import-dialog">
+    <form id="import-form">
+      <button class="dialog-close" type="button" aria-label="Close">×</button>
+      <span class="eyebrow">IMPORT EVENTS</span>
+      <h2>Add an .ics file</h2>
+      <p>Choose the iCloud calendar that should receive every event in the file.</p>
+      <label><span>Destination calendar</span><span class="select-wrap"><select name="destinationCalendarId" required></select></span></label>
+      <label><span>iCalendar file</span><input name="file" type="file" accept=".ics,text/calendar" required></label>
+      <button class="primary" type="submit">Import events</button>
+      <p class="form-status" role="status"></p>
+    </form>
+  </dialog>
   <dialog class="event-dialog" id="event-dialog">
     <form class="event-editor" id="event-form">
       <header class="event-editor-header">
@@ -101,6 +114,6 @@
       <footer class="event-editor-footer"><button class="event-delete" id="event-delete" type="button" hidden>Delete event</button><p class="form-status" role="status"></p><div><button class="secondary event-cancel" type="button">Cancel</button><button class="primary" id="event-submit" type="submit">Add event</button></div></footer>
     </form>
   </dialog>
-  <script src="app.js?v=20260821-9" defer></script>
+  <script src="app.js?v=20260823-1" defer></script>
 </body>
 </html>

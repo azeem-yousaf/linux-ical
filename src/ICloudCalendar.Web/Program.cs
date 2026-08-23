@@ -6,6 +6,7 @@ using ICloudCalendar.Web.Models;
 using ICloudCalendar.Web.Services;
 using System.Net;
 using System.Threading.RateLimiting;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 
@@ -340,6 +341,28 @@ app.MapPost("/api/events", async (
     { return Results.Json(new { error = "iCloud rejected the saved credential. Update the app-specific password and try again." }, statusCode: StatusCodes.Status401Unauthorized); }
     catch (HttpRequestException) { return Results.Json(new { error = "iCloud could not create the event. Check your connection and try again." }, statusCode: StatusCodes.Status502BadGateway); }
 }).RequireRateLimiting("event-write");
+app.MapPost("/api/events/import", async (
+    [FromForm] ImportCalendarRequest request,
+    ICalendarEventWriter writer,
+    CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.CalendarId) || request.File is null)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["import"] = ["Choose a calendar and an .ics file."] });
+    if (request.File.Length == 0 || request.File.Length > 10 * 1024 * 1024)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["The .ics file must be between 1 byte and 10 MB."] });
+    try
+    {
+        using var reader = new StreamReader(request.File.OpenReadStream(), Encoding.UTF8, true, leaveOpen: false);
+        var count = await writer.ImportAsync(request.CalendarId, await reader.ReadToEndAsync(cancellationToken), cancellationToken);
+        return Results.Ok(new { imported = count });
+    }
+    catch (FormatException exception) { return Results.UnprocessableEntity(new { error = exception.Message }); }
+    catch (KeyNotFoundException) { return Results.NotFound(new { error = "The selected calendar is no longer available." }); }
+    catch (InvalidOperationException) { return Results.Json(new { error = "Unlock your Linux keyring and try again." }, statusCode: StatusCodes.Status503ServiceUnavailable); }
+    catch (HttpRequestException exception) when (exception.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+    { return Results.Json(new { error = "iCloud rejected the saved credential. Update the app-specific password and try again." }, statusCode: StatusCodes.Status401Unauthorized); }
+    catch (HttpRequestException) { return Results.Json(new { error = "iCloud could not import the events. Check your connection and try again." }, statusCode: StatusCodes.Status502BadGateway); }
+}).DisableAntiforgery().RequireRateLimiting("event-write");
 app.MapPut("/api/events", async (
     UpdateEventRequest request,
     ICalendarEventWriter writer,

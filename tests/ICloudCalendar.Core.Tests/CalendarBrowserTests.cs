@@ -102,6 +102,24 @@ public sealed class CalendarBrowserTests : IAsyncLifetime
         await Assertions.Expect(page.Locator("#events").GetByText("Work", new() { Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("#connect-button")).ToContainTextAsync("2 calendars connected");
 
+        await page.Locator("#import-events").ClickAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Add an .ics file" })).ToBeVisibleAsync();
+        await page.Locator("select[name=destinationCalendarId]").SelectOptionAsync("personal");
+        await page.Locator("input[type=file]").SetInputFilesAsync(new FilePayload
+        {
+            Name = "appointments.ics",
+            MimeType = "text/calendar",
+            Buffer = System.Text.Encoding.UTF8.GetBytes("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:imported@example.com\r\nDTSTART:20260824T090000Z\r\nDTEND:20260824T100000Z\r\nSUMMARY:Imported\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+        });
+        var importRequestTask = page.WaitForRequestAsync(request => request.Method == "POST" && request.Url.EndsWith("/api/events/import", StringComparison.Ordinal));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Import events", Exact = true }).ClickAsync();
+        var importBody = (await importRequestTask).PostData ?? string.Empty;
+        importBody.ShouldContain("name=\"calendarId\"");
+        importBody.ShouldContain("personal");
+        importBody.ShouldContain("appointments.ics");
+        await Assertions.Expect(page.Locator("#import-form .form-status")).ToHaveTextAsync("Imported 1 event into iCloud.");
+        await Assertions.Expect(page.Locator("#import-dialog")).ToBeHiddenAsync(new() { Timeout = 2000 });
+
         await page.GetByRole(AriaRole.Button, new() { Name = "Edit Design review" }).ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Update event" })).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("input[name=title]")).ToHaveValueAsync("Design review");
@@ -329,6 +347,12 @@ public sealed class CalendarBrowserTests : IAsyncLifetime
         {
             ContentType = "application/json",
             Body = "[{\"label\":\"Tesco Express, 89 Bath Road, Bristol\",\"primary\":\"Tesco Express\",\"secondary\":\"89 Bath Road, Bristol\"}]"
+        }));
+        await page.RouteAsync("**/api/events/import", route => route.FulfillAsync(new RouteFulfillOptions
+        {
+            Status = 200,
+            ContentType = "application/json",
+            Body = "{\"imported\":1}"
         }));
         await page.RouteAsync("**/api/events", route => route.FulfillAsync(new RouteFulfillOptions
         {

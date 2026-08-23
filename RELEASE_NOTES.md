@@ -1,12 +1,12 @@
-# Linux iCloud Calendar v1.3.2
+# Linux iCloud Calendar v1.3.3
 
-## What changed since v1.3.1
+## What changed since v1.3.2
 
-- Consolidated the view selector, current period, navigation, calendar filter, and add-event action into a compact desktop toolbar, giving the calendar more vertical space.
-- Added a persistent calendar visibility selector so each connected calendar can be shown or hidden without disabling synchronization.
-- Corrected all-day event placement across local timezones east and west of UTC while preserving timed-event instant conversion and daylight-saving behavior.
-- Added properly sized PNG and web-app manifest icons so Chromium app windows use the calendar logo in title bars and taskbars.
-- Expanded browser and application regression coverage for the toolbar layout, responsive breakpoints, calendar filtering, icons, and manifest.
+- Added an **Import .ics** action that lets you choose the destination iCloud calendar before uploading a file.
+- Added support for importing every event in an iCalendar file, including recurring series, recurrence exceptions, time zones, alarms, locations, and notes.
+- Added validation and clear error handling for empty, malformed, oversized, unavailable-calendar, credential, authentication, and connection cases.
+- Automatically synchronizes the selected calendar after an import so newly added events appear locally and across connected devices.
+- Added parser and browser regression coverage for multi-event files, recurring events, calendar selection, and multipart uploads.
 
 ## Updating
 
