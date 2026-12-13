@@ -138,7 +138,7 @@ app.MapPost("/api/update/install", async (ISoftwareUpdateService updates, Cancel
         return Results.Conflict(new { error = exception.Message });
     }
 }).RequireRateLimiting("event-write");
-app.MapGet("/api/locations", async (string? query, CancellationToken cancellationToken) =>
+app.MapGet("/api/locations", async (string? query, string? region, CancellationToken cancellationToken) =>
 {
     var search = query?.Trim();
     if (string.IsNullOrWhiteSpace(search) || search.Length < 3 || search.Length > 200)
@@ -150,12 +150,14 @@ app.MapGet("/api/locations", async (string? query, CancellationToken cancellatio
     {
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("LinuxICloudCalendar/1.0 (https://github.com/azeem-yousaf/linux-ical)");
-        var url = "https://photon.komoot.io/api/?limit=6&lang=en&q=" + Uri.EscapeDataString(search);
-        using var response = await client.GetAsync(url, cancellationToken);
+        var searchRegion = LocationSearchBias.MachineRegion() ?? LocationSearchBias.ResolveRegion(region);
+        using var response = await client.GetAsync(LocationSearchBias.BuildPhotonUrl(search, searchRegion), cancellationToken);
         if (!response.IsSuccessStatusCode) return Results.Ok(Array.Empty<object>());
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var suggestions = document.RootElement.GetProperty("features").EnumerateArray()
-            .Select(feature => BuildLocationSuggestion(feature.GetProperty("properties")))
+        var features = document.RootElement.GetProperty("features").EnumerateArray()
+            .Select(feature => feature.GetProperty("properties"));
+        var suggestions = LocationSearchBias.PreferRegion(features, properties => GetString(properties, "countrycode"), searchRegion)
+            .Select(BuildLocationSuggestion)
             .Where(value => value is not null)
             .Cast<LocationSuggestion>()
             .DistinctBy(value => value.Label, StringComparer.OrdinalIgnoreCase)

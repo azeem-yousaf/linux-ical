@@ -742,7 +742,7 @@ locationInput.addEventListener('input', () => {
     addressRequest = new AbortController();
     locationInputShell.classList.add('loading');
     try {
-      const response = await fetch(`/api/locations?query=${encodeURIComponent(query)}`, { signal: addressRequest.signal });
+      const response = await fetch(`/api/locations?query=${encodeURIComponent(query)}&region=${encodeURIComponent(navigator.language ?? '')}`, { signal: addressRequest.signal });
       if (!response.ok) throw new Error();
       addressOptions = await response.json();
       addressSuggestions.innerHTML = addressOptions.length
