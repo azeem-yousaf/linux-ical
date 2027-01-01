@@ -234,6 +234,9 @@ public sealed class CalendarBrowserTests : IAsyncLifetime
         var hasPageOverflow = await page.EvaluateAsync<bool>(
             "document.documentElement.scrollWidth > document.documentElement.clientWidth");
         hasPageOverflow.ShouldBeFalse();
+        // A week that spans two months has the longest heading; it must wrap rather than widen the page.
+        (await page.EvaluateAsync<bool>(
+            "(() => { const title = document.querySelector('#agenda-title'); const shown = title.textContent; title.textContent = 'September 28 – October 4, 2027'; const overflows = document.documentElement.scrollWidth > document.documentElement.clientWidth; title.textContent = shown; return overflows; })()")).ShouldBeFalse();
 
         await page.SetViewportSizeAsync(800, 900);
         await page.ReloadAsync(new PageReloadOptions { WaitUntil = WaitUntilState.NetworkIdle });
