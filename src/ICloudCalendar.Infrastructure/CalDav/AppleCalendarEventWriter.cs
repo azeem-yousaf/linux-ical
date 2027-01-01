@@ -61,7 +61,7 @@ public sealed class AppleCalendarEventWriter(
         using var client = CreateClient(account.UserName, password);
         using var request = new HttpRequestMessage(HttpMethod.Put, target)
         {
-            Content = new StringContent(BuildCalendar(uid, calendarEvent), Encoding.UTF8, "text/calendar")
+            Content = new StringContent(NewCalendarEventPayload.Build(uid, calendarEvent), Encoding.UTF8, "text/calendar")
         };
         request.Headers.TryAddWithoutValidation("If-None-Match", "*");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -177,20 +177,6 @@ public sealed class AppleCalendarEventWriter(
         var password = await credentials.RetrieveAsync(account.Id, cancellationToken);
         if (string.IsNullOrEmpty(password)) throw new InvalidOperationException("The iCloud credential is unavailable.");
         return (calendar, account, password);
-    }
-
-    private static string BuildCalendar(string uid, NewCalendarEvent value)
-    {
-        static string Escape(string text) => text.Replace("\\", "\\\\").Replace("\r\n", "\\n").Replace("\n", "\\n").Replace(",", "\\,").Replace(";", "\\;");
-        static string Utc(DateTimeOffset date) => date.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
-        static string Date(DateTimeOffset date) => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        var start = value.IsAllDay ? $"DTSTART;VALUE=DATE:{Date(value.StartsAt)}" : $"DTSTART:{Utc(value.StartsAt)}";
-        var end = value.IsAllDay ? $"DTEND;VALUE=DATE:{Date(value.EndsAt)}" : $"DTEND:{Utc(value.EndsAt)}";
-        var optional = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(value.Location)) optional.Append("LOCATION:").Append(Escape(value.Location.Trim())).Append("\r\n");
-        if (!string.IsNullOrWhiteSpace(value.Description)) optional.Append("DESCRIPTION:").Append(Escape(value.Description.Trim())).Append("\r\n");
-        return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Linux iCloud Calendar//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\n" +
-            $"UID:{uid}\r\nDTSTAMP:{Utc(DateTimeOffset.UtcNow)}\r\n{start}\r\n{end}\r\nSUMMARY:{Escape(value.Title.Trim())}\r\n" + optional + "END:VEVENT\r\nEND:VCALENDAR\r\n";
     }
 }
 

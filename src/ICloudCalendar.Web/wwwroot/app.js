@@ -540,6 +540,18 @@ const localInputValue = date => {
   return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 16);
 };
 
+const eventRepeat = document.querySelector('#event-repeat');
+const repeatUntilField = document.querySelector('#repeat-until-field');
+const syncRepeatFields = () => {
+  const fields = eventForm.elements;
+  const repeats = Boolean(fields.repeat.value);
+  repeatUntilField.hidden = !repeats;
+  fields.repeatUntil.disabled = !repeats;
+  fields.repeatUntil.min = fields.startsAt.value.slice(0, 10);
+};
+eventForm.elements.repeat.addEventListener('change', syncRepeatFields);
+eventForm.elements.startsAt.addEventListener('change', syncRepeatFields);
+
 const openEventDialog = (existingEvent = null) => {
   if (!connectedAccounts.length) {
     openCredentialDialog();
@@ -575,6 +587,8 @@ const openEventDialog = (existingEvent = null) => {
   eventDialogCopy.textContent = existingEvent ? 'Save your changes to iCloud and keep every device in sync.' : 'Create an event in iCloud and keep it in sync everywhere.';
   eventSubmit.textContent = existingEvent ? 'Save changes' : 'Add event';
   eventDelete.hidden = !existingEvent;
+  eventRepeat.hidden = Boolean(existingEvent);
+  syncRepeatFields();
   if (existingEvent) {
     eventForm.elements.title.value = existingEvent.title ?? '';
     eventForm.elements.calendarId.value = existingEvent.calendarId;
@@ -721,13 +735,16 @@ eventForm.addEventListener('submit', async event => {
     const sign = offset >= 0 ? '+' : '-';
     return `${localInputValue(value)}:00${sign}${pad(Math.trunc(offset / 60))}:${pad(offset % 60)}`;
   };
+  const repeat = !editingEvent && fields.repeat.value
+    ? { repeat: fields.repeat.value, repeatUntil: fields.repeatUntil.value || null, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+    : {};
   submit.disabled = true;
   status.textContent = editingEvent ? 'Saving changes to iCloud…' : 'Adding to iCloud…';
   status.classList.remove('error');
   try {
     const response = await fetch('/api/events', {
       method: editingEvent ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ calendarId: fields.calendarId.value, resourceId: editingEvent?.resourceId, originalStartsAt: editingEvent?.originalStartsAt ?? editingEvent?.startsAt, title: fields.title.value, startsAt: offsetIso(start), endsAt: offsetIso(end), isAllDay: allDay, location: fields.location.value, description: fields.description.value })
+      body: JSON.stringify({ calendarId: fields.calendarId.value, resourceId: editingEvent?.resourceId, originalStartsAt: editingEvent?.originalStartsAt ?? editingEvent?.startsAt, title: fields.title.value, startsAt: offsetIso(start), endsAt: offsetIso(end), isAllDay: allDay, location: fields.location.value, description: fields.description.value, ...repeat })
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error ?? Object.values(result.errors ?? {}).flat()[0] ?? 'Could not add the event.');

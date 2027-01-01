@@ -7,4 +7,7 @@ public sealed record CreateEventRequest(
     DateTimeOffset EndsAt,
     bool IsAllDay,
     string? Location,
-    string? Description);
+    string? Description,
+    string? Repeat = null,
+    DateOnly? RepeatUntil = null,
+    string? TimeZone = null);

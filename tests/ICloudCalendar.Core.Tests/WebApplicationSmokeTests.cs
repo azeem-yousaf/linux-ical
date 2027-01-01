@@ -40,6 +40,25 @@ public sealed class WebApplicationSmokeTests : IDisposable
             endsAt = DateTimeOffset.UtcNow.AddHours(2),
             isAllDay = false
         });
+        var unknownRepeatEvent = await client.PostAsJsonAsync("/api/events", new
+        {
+            calendarId = "missing",
+            title = "Appointment",
+            startsAt = DateTimeOffset.UtcNow.AddHours(1),
+            endsAt = DateTimeOffset.UtcNow.AddHours(2),
+            isAllDay = false,
+            repeat = "hourly"
+        });
+        var repeatEndingEarlyEvent = await client.PostAsJsonAsync("/api/events", new
+        {
+            calendarId = "missing",
+            title = "Appointment",
+            startsAt = DateTimeOffset.UtcNow.AddDays(2),
+            endsAt = DateTimeOffset.UtcNow.AddDays(2).AddHours(1),
+            isAllDay = false,
+            repeat = "weekly",
+            repeatUntil = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-2))
+        });
         var invalidEventUpdate = await client.PutAsJsonAsync("/api/events", new { calendarId = "", resourceId = "", title = "" });
         var missingCalendarUpdate = await client.PutAsJsonAsync("/api/events", new
         {
@@ -65,6 +84,8 @@ public sealed class WebApplicationSmokeTests : IDisposable
         var crossSite = await client.SendAsync(crossSiteRequest);
 
         home.StatusCode.ShouldBe(HttpStatusCode.OK);
+        unknownRepeatEvent.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        repeatEndingEarlyEvent.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         labelCoordinates.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         impossibleTile.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         homeContent.ShouldContain("Manage iCloud");

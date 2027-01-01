@@ -362,9 +362,22 @@ app.MapPost("/api/events", async (
     {
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["endsAt"] = ["End time must be after start time."] });
     }
+    EventRepeat? repeat = null;
+    if (!string.IsNullOrWhiteSpace(request.Repeat))
+    {
+        if (!Enum.TryParse<EventRepeatFrequency>(request.Repeat, ignoreCase: true, out var frequency) || !Enum.IsDefined(frequency) || int.TryParse(request.Repeat, out _))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["repeat"] = ["Choose daily, weekly, monthly, or yearly."] });
+        }
+        if (request.RepeatUntil is { } repeatUntil && repeatUntil < DateOnly.FromDateTime(request.StartsAt.Date))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["repeatUntil"] = ["The repeat must end on or after the day the event starts."] });
+        }
+        repeat = new EventRepeat(frequency, request.RepeatUntil, request.TimeZone);
+    }
     try
     {
-        await writer.CreateAsync(new NewCalendarEvent(request.CalendarId, request.Title, request.StartsAt, request.EndsAt, request.IsAllDay, request.Location, request.Description), cancellationToken);
+        await writer.CreateAsync(new NewCalendarEvent(request.CalendarId, request.Title, request.StartsAt, request.EndsAt, request.IsAllDay, request.Location, request.Description, repeat), cancellationToken);
         return Results.Created($"/api/widget/agenda?from={Uri.EscapeDataString(request.StartsAt.ToString("O"))}", new { created = true });
     }
     catch (KeyNotFoundException) { return Results.NotFound(new { error = "The selected calendar is no longer available." }); }

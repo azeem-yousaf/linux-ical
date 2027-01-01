@@ -124,6 +124,7 @@ public sealed class CalendarBrowserTests : IAsyncLifetime
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Update event" })).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("input[name=title]")).ToHaveValueAsync("Design review");
         await Assertions.Expect(page.Locator("select[name=calendarId]")).ToBeDisabledAsync();
+        await Assertions.Expect(page.Locator("#event-repeat")).ToBeHiddenAsync();
         await page.Locator("#event-dialog").ScreenshotAsync(new LocatorScreenshotOptions { Path = "/tmp/linux-icloud-event-update-desktop.png" });
         await page.Locator("input[name=title]").FillAsync("Updated design review");
         var updateRequestTask = page.WaitForRequestAsync(request => request.Method == "PUT" && request.Url.EndsWith("/api/events", StringComparison.Ordinal));
@@ -158,7 +159,7 @@ public sealed class CalendarBrowserTests : IAsyncLifetime
         var dialogBounds = await eventDialog.BoundingBoxAsync();
         dialogBounds.ShouldNotBeNull();
         dialogBounds.Width.ShouldBeGreaterThan(620);
-        dialogBounds.Height.ShouldBeLessThan(900);
+        dialogBounds.Height.ShouldBeLessThanOrEqualTo(1000 - 32);
         await eventDialog.ScreenshotAsync(new LocatorScreenshotOptions { Path = "/tmp/linux-icloud-event-editor-desktop.png" });
 
         await page.Locator("input[name=location]").FillAsync("89 Bath Road");
@@ -176,12 +177,21 @@ public sealed class CalendarBrowserTests : IAsyncLifetime
         await Assertions.Expect(page.Locator("#event-end-field")).ToBeHiddenAsync();
         await Assertions.Expect(page.Locator("#start-label")).ToHaveTextAsync("Date");
         await Assertions.Expect(page.Locator("input[name=endsAt]")).ToBeDisabledAsync();
+        await Assertions.Expect(page.Locator("#repeat-until-field")).ToBeHiddenAsync();
+        await page.Locator("select[name=repeat]").SelectOptionAsync("weekly");
+        await Assertions.Expect(page.Locator("#repeat-until-field")).ToBeVisibleAsync();
+        var repeatUntil = DateTime.Today.AddYears(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        await page.Locator("input[name=repeatUntil]").FillAsync(repeatUntil);
+        await eventDialog.ScreenshotAsync(new LocatorScreenshotOptions { Path = "/tmp/linux-icloud-event-editor-repeat.png" });
         var createRequestTask = page.WaitForRequestAsync(request => request.Method == "POST" && request.Url.EndsWith("/api/events", StringComparison.Ordinal));
         await page.Locator("#event-submit").ClickAsync();
         var createRequest = await createRequestTask;
         var createBody = createRequest.PostData ?? string.Empty;
         createBody.ShouldContain("\"title\":\"All-day planning\"");
         createBody.ShouldContain("\"isAllDay\":true");
+        createBody.ShouldContain("\"repeat\":\"weekly\"");
+        createBody.ShouldContain($"\"repeatUntil\":\"{repeatUntil}\"");
+        createBody.ShouldContain("\"timeZone\":");
         await Assertions.Expect(page.Locator("#event-form .form-status")).ToHaveTextAsync("Added to iCloud.");
         await Assertions.Expect(eventDialog).ToBeHiddenAsync();
 

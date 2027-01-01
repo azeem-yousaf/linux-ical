@@ -47,7 +47,22 @@ public sealed record NewCalendarEvent(
     DateTimeOffset EndsAt,
     bool IsAllDay,
     string? Location = null,
-    string? Description = null);
+    string? Description = null,
+    EventRepeat? Repeat = null);
+
+public enum EventRepeatFrequency
+{
+    Daily,
+    Weekly,
+    Monthly,
+    Yearly
+}
+
+/// <summary>
+/// How a new event repeats. <paramref name="Until"/> is the last day on which it may occur (forever when null),
+/// and <paramref name="TimeZoneId"/> is the IANA zone whose wall-clock time the occurrences keep.
+/// </summary>
+public sealed record EventRepeat(EventRepeatFrequency Frequency, DateOnly? Until = null, string? TimeZoneId = null);
 
 public interface ICalendarEventWriter
 {
