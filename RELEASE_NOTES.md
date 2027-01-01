@@ -1,12 +1,14 @@
-# Linux iCloud Calendar v1.3.3
+# Linux iCloud Calendar v1.4.0
 
-## What changed since v1.3.2
+## What changed since v1.3.3
 
-- Added an **Import .ics** action that lets you choose the destination iCloud calendar before uploading a file.
-- Added support for importing every event in an iCalendar file, including recurring series, recurrence exceptions, time zones, alarms, locations, and notes.
-- Added validation and clear error handling for empty, malformed, oversized, unavailable-calendar, credential, authentication, and connection cases.
-- Automatically synchronizes the selected calendar after an import so newly added events appear locally and across connected devices.
-- Added parser and browser regression coverage for multi-event files, recurring events, calendar selection, and multipart uploads.
+- Added a **map preview** for events whose location is a postal address, shown in the day view and the event editor; select it to open the place in OpenStreetMap.
+- Added **repeating events**: new events can repeat daily, weekly, monthly, or yearly, with an optional date to stop on, and keep their local time across daylight-saving changes.
+- Address lookups and map tiles are fetched by the local service rather than the browser, and locations that are not addresses, such as "Studio", are never looked up.
+- Biased address suggestions toward your own country so that common street names are not crowded out by matches elsewhere.
+- Fixed the event editor hiding the notes field and the save buttons on tall windows.
+- Fixed the calendar heading widening the page on narrow screens in weeks that span two months.
+- Added unit and browser regression coverage for map previews, repeat rules, time zones, and the editor layout.
 
 ## Updating
 
