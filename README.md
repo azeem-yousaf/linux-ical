@@ -11,6 +11,7 @@ A fast, local-first calendar experience for iCloud, built on .NET 10, with a res
 - The browser UI and CachyOS widget read the same local projection; passwords are never persisted in browser storage or SQLite.
 - Events can be created in any connected calendar from the browser UI and are written directly to iCloud over CalDAV.
 - Event locations offer optional type-ahead suggestions from Photon/OpenStreetMap; queries are sent only after the user types at least three characters.
+- Events whose location reads like a postal address show a small map preview. The address is looked up through Photon and the map tiles come from OpenStreetMap; both requests are made by the local service, never by the browser, and labels such as "Studio" are not looked up.
 - The app checks GitHub Releases on startup and shows a download link when a newer semantic version is available.
 - The browser and widget can request an immediate sync, while the background loop and local views refresh every second.
 

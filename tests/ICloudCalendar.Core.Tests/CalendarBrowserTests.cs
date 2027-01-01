@@ -167,6 +167,10 @@ public sealed class CalendarBrowserTests : IAsyncLifetime
         await page.Locator("input[name=location]").PressAsync("ArrowDown");
         await page.Locator("input[name=location]").PressAsync("Enter");
         await Assertions.Expect(page.Locator("input[name=location]")).ToHaveValueAsync("Tesco Express, 89 Bath Road, Bristol");
+        await Assertions.Expect(page.Locator("#event-map .map-preview")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#event-map .map-tiles img")).ToHaveCountAsync(8);
+        await Assertions.Expect(page.Locator("#event-map .map-open")).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex("^https://www\\.openstreetmap\\.org/\\?mlat=51\\.4416"));
+        await eventDialog.ScreenshotAsync(new LocatorScreenshotOptions { Path = "/tmp/linux-icloud-event-editor-map.png" });
         await page.Locator("input[name=title]").FillAsync("All-day planning");
         await page.Locator(".all-day-toggle").ClickAsync();
         await Assertions.Expect(page.Locator("#event-end-field")).ToBeHiddenAsync();
@@ -347,6 +351,16 @@ public sealed class CalendarBrowserTests : IAsyncLifetime
         {
             ContentType = "application/json",
             Body = "[{\"label\":\"Tesco Express, 89 Bath Road, Bristol\",\"primary\":\"Tesco Express\",\"secondary\":\"89 Bath Road, Bristol\"}]"
+        }));
+        await page.RouteAsync("**/api/locations/coordinates?*", route => route.FulfillAsync(new RouteFulfillOptions
+        {
+            ContentType = "application/json",
+            Body = "{\"latitude\":51.4416,\"longitude\":-2.5659,\"zoom\":16}"
+        }));
+        await page.RouteAsync("**/api/map/tiles/**", route => route.FulfillAsync(new RouteFulfillOptions
+        {
+            ContentType = "image/png",
+            BodyBytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
         }));
         await page.RouteAsync("**/api/events/import", route => route.FulfillAsync(new RouteFulfillOptions
         {

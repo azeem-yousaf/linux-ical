@@ -134,6 +134,85 @@ const eventButton = (event, index, compact = false) => {
   return `<button class="calendar-event${compact ? ' compact' : ''}" type="button" data-event-index="${index}" aria-label="Edit ${escapeHtml(event.title)}"><svg class="calendar-marker" viewBox="0 0 4 24" aria-hidden="true"><rect width="4" height="24" rx="2" fill="${safeCalendarColor(event.color)}"></rect></svg><time>${escapeHtml(label)}</time><span>${escapeHtml(event.title)}</span></button>`;
 };
 
+const mapPoints = new Map();
+const mapLookups = new Map();
+const mapLocationKey = location => String(location ?? '').trim();
+const locateAddress = location => {
+  const key = mapLocationKey(location);
+  if (!key) return Promise.resolve(null);
+  if (mapPoints.has(key)) return Promise.resolve(mapPoints.get(key));
+  if (!mapLookups.has(key)) {
+    mapLookups.set(key, fetch(`/api/locations/coordinates?query=${encodeURIComponent(key)}&region=${encodeURIComponent(navigator.language ?? '')}`)
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const point = response.status === 200 ? await response.json() : null;
+        mapPoints.set(key, point);
+        return point;
+      })
+      .catch(() => null)
+      .finally(() => mapLookups.delete(key)));
+  }
+  return mapLookups.get(key);
+};
+
+const mapTileSize = 256;
+const buildMapPreview = (point, label) => {
+  const scale = 2 ** point.zoom;
+  const x = (point.longitude + 180) / 360 * scale;
+  const y = (1 - Math.asinh(Math.tan(point.latitude * Math.PI / 180)) / Math.PI) / 2 * scale;
+  // Four columns by two rows, chosen so the point always has at least 384px of map either side and 128px above and below.
+  const firstColumn = Math.round(x) - 2;
+  const firstRow = Math.round(y) - 1;
+  const preview = document.createElement('div');
+  preview.className = 'map-preview';
+  const open = document.createElement('a');
+  open.className = 'map-open';
+  open.href = `https://www.openstreetmap.org/?mlat=${point.latitude}&mlon=${point.longitude}#map=${Math.max(point.zoom, 15)}/${point.latitude}/${point.longitude}`;
+  open.target = '_blank';
+  open.rel = 'noreferrer';
+  open.title = 'Open in OpenStreetMap';
+  open.setAttribute('aria-label', `Open a map of ${label}`);
+  const tiles = document.createElement('span');
+  tiles.className = 'map-tiles';
+  tiles.style.translate = `${-(x - firstColumn) * mapTileSize}px ${-(y - firstRow) * mapTileSize}px`;
+  for (let row = 0; row < 2; row++) {
+    const tileY = firstRow + row;
+    if (tileY < 0 || tileY >= scale) continue;
+    for (let column = 0; column < 4; column++) {
+      const tile = document.createElement('img');
+      tile.alt = '';
+      tile.draggable = false;
+      tile.src = `/api/map/tiles/${point.zoom}/${((firstColumn + column) % scale + scale) % scale}/${tileY}`;
+      tile.style.left = `${column * mapTileSize}px`;
+      tile.style.top = `${row * mapTileSize}px`;
+      tile.addEventListener('error', () => { tile.hidden = true; });
+      tiles.append(tile);
+    }
+  }
+  const pin = document.createElement('i');
+  pin.className = 'map-pin';
+  pin.setAttribute('aria-hidden', 'true');
+  open.append(tiles, pin);
+  const credit = document.createElement('a');
+  credit.className = 'map-credit';
+  credit.href = 'https://www.openstreetmap.org/copyright';
+  credit.target = '_blank';
+  credit.rel = 'noreferrer';
+  credit.textContent = '© OpenStreetMap contributors';
+  preview.append(open, credit);
+  return preview;
+};
+
+const showMapPreview = async (host, location) => {
+  const key = mapLocationKey(location);
+  if (host.dataset.mapShown === key) return;
+  host.dataset.mapShown = key;
+  const point = await locateAddress(key);
+  if (host.dataset.mapShown !== key) return;
+  host.replaceChildren(...(point ? [buildMapPreview(point, key)] : []));
+  host.hidden = !point;
+};
+
 const renderDayView = events => {
   if (!events.length) return '<div class="empty"><b>Your schedule is clear.</b><p>Synced events will appear here automatically.</p></div>';
   return `<div class="day-agenda">${events.map((event, index) => {
@@ -141,7 +220,7 @@ const renderDayView = events => {
     const end = new Date(event.endsAt);
     const time = event.isAllDay ? 'ALL DAY' : `${clockText(start)} - ${clockText(end)}`;
     const detail = [event.location, durationText(start, end)].filter(Boolean).map(escapeHtml).join(' · ');
-    return `<article class="event"><time>${escapeHtml(time)}</time><svg class="bar" viewBox="0 0 4 48" aria-hidden="true"><rect width="4" height="48" rx="2" fill="${safeCalendarColor(event.color)}"></rect></svg><div><h3>${escapeHtml(event.title)}</h3><p>${detail}</p></div><span class="pill">${escapeHtml(event.calendarName)}</span><button class="edit-event" type="button" data-event-index="${index}" aria-label="Edit ${escapeHtml(event.title)}" title="Edit event"><span aria-hidden="true">✎</span></button></article>`;
+    return `<article class="event"><time>${escapeHtml(time)}</time><svg class="bar" viewBox="0 0 4 48" aria-hidden="true"><rect width="4" height="48" rx="2" fill="${safeCalendarColor(event.color)}"></rect></svg><div><h3>${escapeHtml(event.title)}</h3><p>${detail}</p>${event.location ? `<div class="event-map" data-map-location="${escapeHtml(event.location)}" hidden></div>` : ''}</div><span class="pill">${escapeHtml(event.calendarName)}</span><button class="edit-event" type="button" data-event-index="${index}" aria-label="Edit ${escapeHtml(event.title)}" title="Edit event"><span aria-hidden="true">✎</span></button></article>`;
   }).join('')}</div>`;
 };
 
@@ -185,6 +264,7 @@ const render = payload => {
   currentEvents = events;
   eventsHost.className = `calendar-surface ${calendarView}-view`;
   eventsHost.innerHTML = calendarView === 'day' ? renderDayView(events) : calendarView === 'week' ? renderWeekView(events) : renderMonthView(events);
+  eventsHost.querySelectorAll('[data-map-location]').forEach(host => showMapPreview(host, host.dataset.mapLocation));
 };
 
 const setSyncPresentation = (state, title, detail) => {
@@ -514,6 +594,7 @@ const openEventDialog = (existingEvent = null) => {
       eventForm.elements.endsAt.value = localInputValue(new Date(existingEvent.endsAt));
     }
   }
+  updateEventMap();
   eventDialog.showModal();
 };
 const calendarOptions = () => connectedAccounts.flatMap(account => account.calendars)
@@ -708,6 +789,8 @@ let addressOptions = [];
 let activeAddressIndex = -1;
 const locationInput = eventForm.elements.location;
 const locationInputShell = eventForm.querySelector('.location-input');
+const eventMap = document.querySelector('#event-map');
+const updateEventMap = () => showMapPreview(eventMap, locationInput.value);
 const hideAddressSuggestions = () => {
   addressSuggestions.hidden = true;
   locationInput.setAttribute('aria-expanded', 'false');
@@ -727,6 +810,7 @@ const chooseAddress = index => {
   if (!choice) return;
   locationInput.value = choice.label;
   hideAddressSuggestions();
+  updateEventMap();
 };
 locationInput.addEventListener('input', () => {
   clearTimeout(addressTimer);
@@ -773,3 +857,4 @@ locationInput.addEventListener('keydown', event => {
   else if (event.key === 'Escape') { event.preventDefault(); hideAddressSuggestions(); }
 });
 locationInput.addEventListener('blur', () => setTimeout(hideAddressSuggestions, 150));
+locationInput.addEventListener('change', updateEventMap);

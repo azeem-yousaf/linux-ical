@@ -57,6 +57,7 @@ builder.Services.AddSingleton<IAppleCalendarOnboarding, AppleCalendarOnboarding>
 builder.Services.AddSingleton<IAppleAccountManager, AppleAccountManager>();
 builder.Services.AddSingleton<ICalendarEventWriter, AppleCalendarEventWriter>();
 builder.Services.AddSingleton<ISoftwareUpdateService, SoftwareUpdateService>();
+builder.Services.AddSingleton<MapPreviewService>();
 builder.Services.AddRateLimiter(options => options.AddPolicy("onboarding", context =>
     RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "local",
@@ -81,6 +82,15 @@ builder.Services.AddRateLimiter(options => options.AddPolicy("onboarding", conte
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 12,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        })).AddPolicy("map-preview", context =>
+    RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "local",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 600,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
             AutoReplenishment = true
@@ -170,6 +180,26 @@ app.MapGet("/api/locations", async (string? query, string? region, CancellationT
         return Results.Ok(Array.Empty<object>());
     }
 }).RequireRateLimiting("address-search");
+app.MapGet("/api/locations/coordinates", async (string? query, string? region, MapPreviewService maps, CancellationToken cancellationToken) =>
+    await maps.LocateAsync(query, region, cancellationToken) is { } point ? Results.Ok(point) : Results.NoContent())
+    .RequireRateLimiting("map-preview");
+app.MapGet("/api/map/tiles/{zoom:int}/{x:int}/{y:int}", async (int zoom, int x, int y, HttpContext context, MapPreviewService maps, CancellationToken cancellationToken) =>
+{
+    if (!MapPreview.IsValidTile(zoom, x, y))
+    {
+        return Results.BadRequest(new { error = "That map tile does not exist." });
+    }
+
+    var tile = await maps.GetTileAsync(zoom, x, y, cancellationToken);
+    if (tile is null)
+    {
+        return Results.StatusCode(StatusCodes.Status502BadGateway);
+    }
+
+    // Map imagery is not personal data, so let the browser keep it instead of refetching on every render.
+    context.Response.Headers.CacheControl = "private, max-age=604800";
+    return Results.File(tile, "image/png");
+}).RequireRateLimiting("map-preview");
 app.MapGet("/api/accounts", async (IAccountCatalog accounts, CancellationToken cancellationToken) =>
 {
     var calendars = await accounts.GetAllCalendarsAsync(cancellationToken);

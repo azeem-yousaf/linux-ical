@@ -58,11 +58,15 @@ public sealed class WebApplicationSmokeTests : IDisposable
         { Content = JsonContent.Create(new { calendarId = "missing", resourceId = "event.ics", originalStartsAt = DateTimeOffset.UtcNow }) };
         var missingCalendarDelete = await client.SendAsync(missingDeleteRequest);
         var shortAddressSearch = await client.GetAsync("/api/locations?query=ab");
+        var labelCoordinates = await client.GetAsync("/api/locations/coordinates?query=Studio");
+        var impossibleTile = await client.GetAsync("/api/map/tiles/3/8/0");
         using var crossSiteRequest = new HttpRequestMessage(HttpMethod.Get, "/api/accounts");
         crossSiteRequest.Headers.Add("Sec-Fetch-Site", "cross-site");
         var crossSite = await client.SendAsync(crossSiteRequest);
 
         home.StatusCode.ShouldBe(HttpStatusCode.OK);
+        labelCoordinates.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        impossibleTile.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         homeContent.ShouldContain("Manage iCloud");
         homeContent.ShouldContain("Calendar view");
         homeContent.ShouldContain("data-view=\"month\"");

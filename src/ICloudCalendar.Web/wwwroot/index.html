@@ -7,7 +7,7 @@
   <title>iCloud Calendar</title>
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="manifest" href="app.webmanifest">
-  <link rel="stylesheet" href="app.css?v=20260821-7">
+  <link rel="stylesheet" href="app.css?v=20270101-1">
   <link rel="stylesheet" href="csp-safe.css?v=20260821-3">
   <link rel="stylesheet" href="mobile-polish.css?v=20260821-2">
 </head>
@@ -109,11 +109,12 @@
         </div>
         <fieldset class="schedule-fields"><legend>Schedule</legend><div class="event-dates"><label><span id="start-label">Starts</span><input name="startsAt" type="datetime-local" required></label><label id="event-end-field">Ends<input name="endsAt" type="datetime-local" required></label></div></fieldset>
         <label class="location-field"><span>Location <em>optional</em></span><span class="location-input"><i aria-hidden="true"></i><input name="location" maxlength="500" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="address-suggestions" placeholder="Search for an address or place"><b class="location-spinner" aria-hidden="true"></b></span><span class="address-suggestions" id="address-suggestions" role="listbox" hidden></span><small>Type at least 3 characters · Results from OpenStreetMap</small></label>
+        <div class="event-map" id="event-map" hidden></div>
         <label><span>Notes <em>optional</em></span><textarea name="description" maxlength="4000" rows="3" placeholder="Add useful details"></textarea></label>
       </section>
       <footer class="event-editor-footer"><button class="event-delete" id="event-delete" type="button" hidden>Delete event</button><p class="form-status" role="status"></p><div><button class="secondary event-cancel" type="button">Cancel</button><button class="primary" id="event-submit" type="submit">Add event</button></div></footer>
     </form>
   </dialog>
-  <script src="app.js?v=20260823-1" defer></script>
+  <script src="app.js?v=20270101-1" defer></script>
 </body>
 </html>
